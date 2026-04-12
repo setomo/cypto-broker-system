@@ -1,0 +1,73 @@
+version: '3.8'
+
+services:
+  # Trading Bot Service
+  trading-bot:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: crypto-broker-bot
+    environment:
+      - KRAKEN_API_KEY=${KRAKEN_API_KEY}
+      - KRAKEN_API_SECRET=${KRAKEN_API_SECRET}
+      - KRAKEN_PAPER_ENABLED=${KRAKEN_PAPER_ENABLED:-true}
+      - MAX_POSITION_SIZE_USD=${MAX_POSITION_SIZE_USD:-10000}
+      - MAX_RISK_PER_TRADE_PCT=${MAX_RISK_PER_TRADE_PCT:-1.0}
+      - WEEKLY_DRAWDOWN_LIMIT_PCT=${WEEKLY_DRAWDOWN_LIMIT_PCT:-5.0}
+      - MAX_DRAWDOWN_HALT_PCT=${MAX_DRAWDOWN_HALT_PCT:-10.0}
+      - TRADING_PAIR=${TRADING_PAIR:-BTCUSD}
+      - DATA_INTERVAL=${DATA_INTERVAL:-60}
+      - HMM_RETRAIN_INTERVAL_HOURS=${HMM_RETRAIN_INTERVAL_HOURS:-24}
+    volumes:
+      - ./data:/app/data
+      - ./logs:/app/logs
+    restart: unless-stopped
+    networks:
+      - crypto-broker-network
+    healthcheck:
+      test: ["CMD", "python", "-c", "import sys; sys.exit(0)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+  # Streamlit Dashboard Service
+  dashboard:
+    build:
+      context: .
+      dockerfile: Dockerfile.dashboard
+    container_name: crypto-broker-dashboard
+    environment:
+      - KRAKEN_API_KEY=${KRAKEN_API_KEY}
+      - KRAKEN_API_SECRET=${KRAKEN_API_SECRET}
+    ports:
+      - "8501:8501"
+    volumes:
+      - ./data:/app/data
+      - ./logs:/app/logs
+    restart: unless-stopped
+    networks:
+      - crypto-broker-network
+    depends_on:
+      - trading-bot
+
+  # Optional: Log aggregator (optional, comment out if not needed)
+  logger:
+    image: alpine:latest
+    container_name: crypto-broker-logger
+    command: >
+      sh -c "
+      apk add --no-cache logrotate &&
+      mkdir -p /var/log/bot &&
+      while true; do sleep 3600; done
+      "
+    volumes:
+      - ./logs:/var/log/bot
+    networks:
+      - crypto-broker-network
+    profiles:
+      - logging
+
+networks:
+  crypto-broker-network:
+    driver: bridge

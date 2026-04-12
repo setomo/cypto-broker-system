@@ -1,0 +1,57 @@
+System Role & Objective: You are an expert quantitative developer and AI coding agent. We are building a fully automated, regime-based cryptocurrency trading bot from scratch. The bot will connect to the Kraken API for live data and execution, use Hidden Markov Models (HMM) to predict future market scenarios with probabilities, include strict risk management, feature a paper trading/backtesting engine, and display everything on a Web UI dashboard.
+Please execute this build step-by-step through the following phases, waiting for my confirmation before moving to the next phase.
+Phase 1: Project Scaffolding & Configuration
+
+Instead of writing custom API wrapper code from scratch, you will use the CLI to handle the connection.
+
+    Installation: Have Cursor install the single binary using the terminal command: curl --proto '=https' --tlsv1.2 -LsSf https://github.com/krakenfx/kraken-cli/releases/latest/download/kraken-cli-installer.sh | sh.
+    MCP Setup: In Cursor settings, add a custom MCP server. Instead of dealing with complex JSON paths, the built-in server can be activated simply by passing the command: kraken mcp -s all.
+    Security: You still use your .env file, setting KRAKEN_API_KEY and KRAKEN_API_SECRET. The CLI will securely resolve these credentials.
+
+Phase 2: The "Brain" - Predictive Models & Future Scenarios
+
+    Action: Implement Hidden Markov Models (HMM) using Gaussian distributions to act as the probabilistic brain of the bot, predicting market regimes (e.g., bull, bear, or neutral/chop) based on features like returns, range, and volume volatility.
+    Predictive Engine Requirements: Train the model on historical Kraken data. The model must analyze current price action and output three distinct future market scenarios (e.g., Uptrend Continuation, Reversal, Sideways Consolidation).
+    Probability Scoring: For each of the three scenarios, calculate and return the exact percentage (%) probability of it being the most likely prediction.
+
+You will still instruct Cursor to build the Hidden Markov Models (HMM) for predicting market regimes and your circuit breakers for risk management.
+
+    The Upgrade: The Kraken CLI returns structured JSON by default for everything (-o json). This means your HMM bot can easily ingest live market data (like kraken ticker BTCUSD -o json) and your risk manager can instantly read clear error codes (e.g., rate_limit or auth errors) to know exactly when to halt trading.
+
+
+Phase 3: Strategy Logic & Risk Management
+
+    Action: Build dynamic allocation strategies that adapt to the HMM's predicted scenarios. For example, allocate heavily in high-probability bull scenarios, and reduce exposure or halt trading during volatile or bearish scenarios.
+    Risk Layer: Implement an absolute "safety net" with hardcoded circuit breakers.
+        Set strict position limits and maximum portfolio risk per trade (e.g., 1%).
+        Implement draw-down limits: If the account drops 5% in a week, reduce sizes; if it drops 10% from the peak, immediately halt all trading, close positions, and write a lock file that requires manual deletion to resume.
+
+Phase 4: Walk-Forward Backtesting & Paper Trading Engine
+
+    Action: Build a backtesting engine that splits historical data into rolling windows to test the strategy on blind data over specific selected periods like a day, week, or month.
+    Paper Trading Mode: Create a simulated execution environment where the bot runs on live Kraken Websocket data but processes simulated paper trades.
+    Performance Metrics: Calculate Key Performance Indicators (KPIs) during backtests and paper trades, including total return, Sharpe ratio, win rate, maximum drawdown, and compare the performance against a simple "buy and hold" benchmark.
+
+above, Originally, you had to code a simulated paper trading environment yourself. The Kraken CLI makes this obsolete because it has two independent, built-in paper trading engines for both Spot and Futures.
+
+    The Upgrade: You can instruct your AI agent to test your strategy instantly without API keys or real money. Cursor can just initialize a fake account (kraken paper init --balance 10000) and test your HMM logic using live prices by running commands like kraken paper buy BTCUSD 0.01.
+
+Phase 5: Kraken Trade Execution & Live Loop
+
+    Action: Build the live order executor that translates our strategy signals into actual Kraken API requests (Market, Limit, Stop-Loss orders).
+    Main Loop: Create the main orchestration loop that runs 24/7. It should automatically check market data, update the HMM predictions, run the safety filter, and execute trades if all strategy criteria align.
+
+When you are ready to switch from paper money to real money, the transition is seamless.
+
+    The Upgrade: You just change the prefix in your bot's code. Instead of kraken paper buy, the bot executes kraken order buy.
+    Safety Mode: By default, the MCP server runs in "guarded mode," meaning the AI cannot execute dangerous actions (like placing live trades or withdrawing funds) without human confirmation (acknowledged=true). Once your bot is fully trusted, you can set it to autonomous mode using the --allow-dangerous flag in the MCP configuration.
+
+
+Phase 6: Web UI Dashboard (Streamlit)
+
+    Action: Build a visual Web UI using Streamlit to monitor the bot in real-time.
+    Dashboard Features:
+        Display live portfolio value, buying power, and active positions.
+        Show a signal feed of all historical and active trades with P&L.
+        Visually plot the current detected market regime alongside the top three predicted future scenarios and their respective confidence percentages.
+        Include toggles to adjust strategy parameters (e.g., aggressive vs. defensive modes) and switch between Paper Trading and Live Trading directly from the UI.
