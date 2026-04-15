@@ -31,7 +31,7 @@ services:
       retries: 3
       start_period: 60s
 
-  # Streamlit Dashboard Service
+  # Streamlit Dashboard Service (Port 8501)
   dashboard:
     build:
       context: .
@@ -68,7 +68,7 @@ services:
     profiles:
       - logging
 
-  # Web UI Service
+  # Web UI Service (Port 5000)
   webui:
     build:
       context: .
@@ -84,6 +84,31 @@ services:
       - crypto-broker-network
     depends_on:
       - trading-bot
+
+  # HFT Layer Service (Port 5001)
+  hft-layer:
+    build:
+      context: .
+      dockerfile: Dockerfile.hft
+    container_name: crypto-broker-hft
+    environment:
+      - HFT_ENABLED=${HFT_ENABLED:-true}
+      - HFT_WEBSOCKET_PROVIDER=${HFT_WEBSOCKET_PROVIDER:-mock}
+      - HFT_PROBABILITY_THRESHOLD=${HFT_PROBABILITY_THRESHOLD:-0.65}
+      - HFT_EXCHANGE_FEE_PCT=${HFT_EXCHANGE_FEE_PCT:-0.1}
+      - HFT_EXPECTED_GAIN_THRESHOLD_PCT=${HFT_EXPECTED_GAIN_THRESHOLD_PCT:-0.1}
+      - HFT_MAX_POSITION_SIZE_USD=${HFT_MAX_POSITION_SIZE_USD:-5000}
+    ports:
+      - "5001:5001"
+    volumes:
+      - ./data:/app/data
+      - ./logs:/app/logs
+    restart: unless-stopped
+    networks:
+      - crypto-broker-network
+    depends_on:
+      - trading-bot
+      - webui
 
 networks:
   crypto-broker-network:

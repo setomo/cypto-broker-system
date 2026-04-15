@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HFT Workload - Crypto Broker</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <style>
+        body { background-color: #1a1a2e; color: #eee; }
+        .card { background-color: #16213e; border: 1px solid #0f3460; }
+        .card-header { background-color: #0f3460; font-weight: bold; }
+        .metric-value { font-size: 1.5rem; font-weight: bold; }
+        .metric-label { color: #aaa; font-size: 0.9rem; }
+        .status-running { color: #4ade80; }
+        .status-stopped { color: #f87171; }
+        .regime-bullish { color: #4ade80; }
+        .regime-bearish { color: #f87171; }
+        .regime-neutral { color: #fbbf24; }
+        .signal-buy { color: #4ade80; }
+        .signal-sell { color: #f87171; }
+        .signal-hold { color: #fbbf24; }
+        .badge-hmm-bullish { background-color: #4ade80; color: #000; }
+        .badge-hmm-bearish { background-color: #f87171; }
+        .badge-hmm-neutral { background-color: #fbbf24; color: #000; }
+        .latency-good { color: #4ade80; }
+        .latency-warn { color: #fbbf24; }
+        .latency-bad { color: #f87171; }
+    </style>
+</head>
+<body>
+    <div class="container-fluid py-4">
+        <h1 class="mb-4"><i class="bi bi-lightning-charge"></i> HFT Workload Dashboard</h1>
+
+        <!-- HFT Status -->
+        <div class="row mb-4">
+            <div class="col-md-12">
+                <div class="card">
+                    <div class="card-header">HFT Layer Status</div>
+                    <div class="card-body">
+                        <span id="hft-running" class="badge fs-5">Loading...</span>
+                        <span id="hft-last-update" class="ms-3 text-muted small"></span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Regime Indicator & Signal Confidence -->
+        <div class="row mb-4">
+            <div class="col-md-6">
+                <div class="card">
+                    <div class="card-header">Current HMM Regime</div>
+                    <div class="card-body text-center">
+                        <span id="hmm-regime-badge" class="badge badge-hmm-neutral fs-4 p-3">
+                            UNKNOWN
+                        </span>
+                        <div class="mt-3">
+                            <div class="metric-label">Regime State</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="card">
+                    <div class="card-header">Signal Confidence</div>
+                    <div class="card-body">
+                        <div class="text-center mb-3">
+                            <div id="confidence-value" class="metric-value">0%</div>
+                            <div class="metric-label">Latest Signal Confidence</div>
+                        </div>
+                        <canvas id="confidence-gauge" height="100"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Asset Accumulator & Latency -->
+        <div class="row mb-4">
+            <div class="col-md-6">
+                <div class="card">
+                    <div class="card-header">Asset Accumulator</div>
+                    <div class="card-body">
+                        <div class="row text-center">
+                            <div class="col-md-6 mb-3">
+                                <div id="asset-delta" class="metric-value">0.00000000</div>
+                                <div class="metric-label">Net Asset Delta</div>
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <div id="total-trades" class="metric-value">0</div>
+                                <div class="metric-label">Total Trades</div>
+                            </div>
+                        </div>
+                        <canvas id="accumulation-chart" height="150"></canvas>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="card">
+                    <div class="card-header">Latency Monitor</div>
+                    <div class="card-body">
+                        <div class="row text-center">
+                            <div class="col-md-4 mb-3">
+                                <div id="avg-latency" class="metric-value">0.00</div>
+                                <div class="metric-label">Avg (ms)</div>
+                            </div>
+                            <div class="col-md-4 mb-3">
+                                <div id="max-latency" class="metric-value">0.00</div>
+                                <div class="metric-label">Max (ms)</div>
+                            </div>
+                            <div class="col-md-4 mb-3">
+                                <div id="p99-latency" class="metric-value">0.00</div>
+                                <div class="metric-label">P99 (ms)</div>
+                            </div>
+                        </div>
+                        <canvas id="latency-chart" height="150"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Recent Signals -->
+        <div class="row mb-4">
+            <div class="col-md-12">
+                <div class="card">
+                    <div class="card-header">Recent HFT Signals</div>
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-dark table-striped">
+                                <thead>
+                                    <tr>
+                                        <th>Time</th>
+                                        <th>Signal</th>
+                                        <th>Confidence</th>
+                                        <th>Expected Return</th>
+                                        <th>Latency (ms)</th>
+                                        <th>Reasoning</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="hft-signal-table">
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- HFT Statistics -->
+        <div class="row mb-4">
+            <div class="col-md-12">
+                <div class="card">
+                    <div class="card-header">HFT Statistics</div>
+                    <div class="card-body">
+                        <div class="row text-center">
+                            <div class="col-md-3 mb-3">
+                                <div id="total-signals" class="metric-value">0</div>
+                                <div class="metric-label">Total Signals</div>
+                            </div>
+                            <div class="col-md-3 mb-3">
+                                <div id="buy-signals" class="metric-value signal-buy">0</div>
+                                <div class="metric-label">Buy Signals</div>
+                            </div>
+                            <div class="col-md-3 mb-3">
+                                <div id="sell-signals" class="metric-value signal-sell">0</div>
+                                <div class="metric-label">Sell Signals</div>
+                            </div>
+                            <div class="col-md-3 mb-3">
+                                <div id="hold-signals" class="metric-value signal-hold">0</div>
+                                <div class="metric-label">Hold Signals</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let confidenceChart = null;
+        let accumulationChart = null;
+        let latencyChart = null;
+        let latencyHistory = [];
+
+        async function loadHFTState() {
+            try {
+                const response = await fetch('/api/hft/state');
+                const state = await response.json();
+                updateHFTUI(state);
+            } catch (error) {
+                console.error('Failed to load HFT state:', error);
+            }
+        }
+
+        function updateHFTUI(state) {
+            // HFT Running Status
+            const isRunning = state.is_running || false;
+            const runningEl = document.getElementById('hft-running');
+            runningEl.textContent = isRunning ? 'HFT Layer Active' : 'HFT Layer Stopped';
+            runningEl.className = 'badge fs-5 ' + (isRunning ? 'status-running' : 'status-stopped');
+            document.getElementById('hft-last-update').textContent =
+                'Last update: ' + (state.last_update || 'never');
+
+            // HMM Regime Badge
+            const hmmState = state.hmm_state || 'unknown';
+            const regimeBadge = document.getElementById('hmm-regime-badge');
+            regimeBadge.textContent = hmmState.toUpperCase();
+            regimeBadge.className = 'badge fs-4 p-3 ' +
+                (hmmState === 'bullish' ? 'badge-hmm-bullish' :
+                 hmmState === 'bearish' ? 'badge-hmm-bearish' : 'badge-hmm-neutral');
+
+            // Signal Confidence
+            const lastSignal = state.last_signal || {};
+            const confidence = (lastSignal.confidence || 0) * 100;
+            document.getElementById('confidence-value').textContent = confidence.toFixed(1) + '%';
+
+            // Update confidence gauge chart
+            updateConfidenceGauge(confidence);
+
+            // Asset Delta
+            document.getElementById('asset-delta').textContent =
+                (state.asset_delta || 0).toFixed(8);
+
+            // Total Trades
+            document.getElementById('total-trades').textContent = state.total_trades || 0;
+
+            // Latency Metrics
+            const avgLatency = state.avg_latency_ms || 0;
+            document.getElementById('avg-latency').textContent = avgLatency.toFixed(2);
+            document.getElementById('avg-latency').className =
+                'metric-value ' + (avgLatency < 50 ? 'latency-good' : avgLatency < 100 ? 'latency-warn' : 'latency-bad');
+
+            // Update latency history for chart
+            latencyHistory.push({ time: new Date(), latency: avgLatency });
+            if (latencyHistory.length > 30) latencyHistory.shift();
+            updateLatencyChart();
+
+            // Recent Signals
+            updateSignalTable(state);
+
+            // Statistics
+            const stats = state.statistics || {};
+            document.getElementById('total-signals').textContent = stats.total_signals || 0;
+            document.getElementById('buy-signals').textContent =
+                (stats.signal_distribution?.buy || 0);
+            document.getElementById('sell-signals').textContent =
+                (stats.signal_distribution?.sell || 0);
+            document.getElementById('hold-signals').textContent =
+                (stats.signal_distribution?.hold || 0);
+        }
+
+        function updateConfidenceGauge(confidence) {
+            const ctx = document.getElementById('confidence-gauge').getContext('2d');
+
+            if (confidenceChart) {
+                confidenceChart.destroy();
+            }
+
+            confidenceChart = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Confidence', 'Uncertainty'],
+                    datasets: [{
+                        data: [confidence, 100 - confidence],
+                        backgroundColor: [
+                            confidence > 80 ? '#4ade80' :
+                            confidence > 60 ? '#fbbf24' : '#f87171',
+                            '#374151'
+                        ],
+                        borderWidth: 0
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    cutout: '70%',
+                    plugins: {
+                        legend: { display: false }
+                    }
+                }
+            });
+        }
+
+        function updateLatencyChart() {
+            const ctx = document.getElementById('latency-chart').getContext('2d');
+
+            if (latencyChart) {
+                latencyChart.destroy();
+            }
+
+            latencyChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: latencyHistory.map(d => d.time.toLocaleTimeString()),
+                    datasets: [{
+                        label: 'Latency (ms)',
+                        data: latencyHistory.map(d => d.latency),
+                        borderColor: '#4ade80',
+                        backgroundColor: 'rgba(74, 222, 128, 0.1)',
+                        fill: true,
+                        tension: 0.4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            grid: { color: '#374151' },
+                            ticks: { color: '#9ca3af' }
+                        },
+                        x: {
+                            grid: { display: false },
+                            ticks: { color: '#9ca3af' }
+                        }
+                    },
+                    plugins: {
+                        legend: { display: false }
+                    }
+                }
+            });
+        }
+
+        function updateSignalTable(state) {
+            const signalHistory = state.signal_history || [];
+            const tableBody = document.getElementById('hft-signal-table');
+            tableBody.innerHTML = '';
+
+            signalHistory.slice(0, 10).forEach(signal => {
+                const row = tableBody.insertRow();
+                const signalClass = signal.type === 'buy' ? 'signal-buy' :
+                                   signal.type === 'sell' ? 'signal-sell' : 'signal-hold';
+
+                row.innerHTML = `
+                    <td>${signal.timestamp || ''}</td>
+                    <td class="${signalClass}">${signal.type || '-'}
+                        ${signal.confidence ? `<small>(${(signal.confidence * 100).toFixed(1)}%)</small>` : ''}
+                    </td>
+                    <td>${(signal.confidence * 100).toFixed(1)}%</td>
+                    <td>${(signal.expected_return * 100).toFixed(3)}%</td>
+                    <td>${signal.latency_ms?.toFixed(2) || '0.00'}</td>
+                    <td>${signal.reasoning || '-'}</td>
+                `;
+            });
+        }
+
+        // Initial load
+        loadHFTState();
+
+        // Auto-refresh every 2 seconds for HFT
+        setInterval(loadHFTState, 2000);
+    </script>
+</body>
+</html>

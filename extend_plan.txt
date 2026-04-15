@@ -1,0 +1,39 @@
+# System Integration Prompt: Hybrid Regime-Switching HFT Bot
+
+**Objective:** Extend my existing Hidden Markov Model (HMM) trading software to include a High-Frequency Trading (HFT) layer using XGBoost/LightGBM. The goal is to detect market regimes with HMM and execute second-by-second "Asset Accumulation" trades using Gradient Boosting.
+
+## 1. Core Architecture
+Implement a hierarchical model structure:
+* **Macro-Layer (HMM):** Analyzes hourly data to determine the "Hidden State" (0: Bull, 1: Sideways, 2: Bear).
+* **Micro-Layer (XGBoost):** Consumes WebSocket tick-by-tick data. It uses the HMM State as a feature input to generate `[BUY, HOLD, SELL]` classifications every second.
+
+## 2. Technical Requirements
+### Data Pipeline
+* Implement a **WebSocket Manager** to handle real-time L2 Order Book and Trade data (e.g., Binance or Coinbase Advanced Trade).
+* **Feature Engineering Module:** Calculate the following every second:
+    * **Log Returns:** $\ln(P_t / P_{t-1})$.
+    * **Order Book Imbalance (OBI):** $\frac{BidSize - AskSize}{BidSize + AskSize}$.
+    * **Volatility:** Rolling 30-second standard deviation of log returns.
+    * **HMM Context:** The current active state from the HMM model.
+
+### Machine Learning Logic
+* **XGBoost Classifier:** Train a multi-class model where labels are derived from a "Forward Looking Window" (e.g., if price increases by $> 0.05\%$ in the next 10 seconds, Label = Buy).
+* **Cost-Aware Objective:** The model must only signal a Buy/Sell if the predicted probability $P > \text{threshold}$ AND the expected gain exceeds the **Exchange Fee + Estimated Slippage**.
+
+## 3. UI Extension (New "HFT Workload" Tab)
+Add a new tab to the existing UI with the following components:
+* **Regime Indicator:** A visual badge showing the current HMM State.
+* **Signal Confidence Gauge:** A real-time chart showing XGBoost probability for the current second.
+* **Asset Accumulator:** A "Delta Counter" showing the net change in base currency (e.g., total BTC held) since the start of the session.
+* **Latency Monitor:** Display the round-trip time (ms) from WebSocket receipt to model inference.
+
+## 4. Execution Logic
+* **Buy/Back Strategy:** If XGBoost signals 'Sell' at a local peak, the bot must calculate a 'Limit Buy' order at a lower price to increase the total units of the asset held, rather than just converting to cash.
+
+---
+
+### Instructions for the Agent:
+1.  **Analyze** the existing HMM implementation for compatibility.
+2.  **Draft** a Python module `hft_processor.py` using `xgboost` and `pandas`.
+3.  **Update** the UI controller to include the "HFT Workload" view.
+4.  **Simulate** a mock WebSocket stream to verify that the model can process inferences within <100ms.

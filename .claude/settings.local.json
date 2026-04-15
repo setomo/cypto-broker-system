@@ -27,7 +27,10 @@
       "Bash(curl -v http://localhost:8501/_stcore/websocket)",
       "Bash(docker-compose down:*)",
       "Bash(curl -s http://localhost:5000/)",
-      "Bash(curl -s http://localhost:5000/api/state)"
+      "Bash(curl -s http://localhost:5000/api/state)",
+      "Bash(pip install:*)",
+      "Bash(find . -type d -name __pycache__ -exec rm -rf {} +)",
+      "Bash(find . -name \"*.pyc\" -delete)"
     ]
   }
 }
