@@ -4,9 +4,9 @@ import numpy as np
 import pandas as pd
 from typing import List, Dict, Tuple, Optional
 from datetime import datetime, timedelta
-from .hmm_model import HiddenMarkovModel
-from .models import ScenarioPrediction, HMMOutput
-from .logger import log
+from src.models.hmm_model import HiddenMarkovModel
+from src.models.models import ScenarioPrediction, HMMOutput
+from src.utils.logger import log
 
 
 class RegimePredictor:

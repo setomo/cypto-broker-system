@@ -1,0 +1,33 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(pip3 --version)",
+      "Bash(where python:*)",
+      "Bash(where py:*)",
+      "WebFetch(domain:docs.kraken.com)",
+      "WebFetch(domain:support.kraken.com)",
+      "WebFetch(domain:github.com)",
+      "WebSearch",
+      "Bash(docker-compose build:*)",
+      "Bash(docker-compose up:*)",
+      "Bash(docker-compose logs:*)",
+      "Bash(docker exec crypto-broker-bot:*)",
+      "Bash(docker exec crypto-broker-dashboard:*)",
+      "Bash(curl -s http://localhost:8501)",
+      "Bash(curl -s -I http://localhost:8501/static/js/main.3ab8e8d9.js)",
+      "Bash(curl -s http://localhost:8501/static/js/main.3ab8e8d9.js)",
+      "Bash(curl -v http://localhost:8501)",
+      "Bash(curl -s http://127.0.0.1:8501)",
+      "Bash(curl -v http://localhost:8501/_stcore/health)",
+      "Bash(docker exec:*)",
+      "Bash(curl -s http://localhost:8501/_stcore/_app_script_errors)",
+      "Bash(docker-compose restart:*)",
+      "Bash(python:*)",
+      "Bash(curl -s -I http://localhost:8501/static/css/main.77d1c464.css)",
+      "Bash(curl -v http://localhost:8501/_stcore/websocket)",
+      "Bash(docker-compose down:*)",
+      "Bash(curl -s http://localhost:5000/)",
+      "Bash(curl -s http://localhost:5000/api/state)"
+    ]
+  }
+}

@@ -5,7 +5,7 @@ import pandas as pd
 from typing import List, Dict, Tuple, Optional
 from sklearn.preprocessing import StandardScaler
 from hmmlearn import hmm
-from .logger import log
+from src.utils.logger import log
 
 
 class HiddenMarkovModel:
@@ -118,9 +118,8 @@ class HiddenMarkovModel:
         # Predict hidden states
         regimes = self.model.predict(X_scaled)
 
-        # Get posterior probabilities
-        log_probs = self.model.predict_log_proba(X_scaled)
-        probs = np.exp(log_probs)
+        # Get posterior probabilities (use predict_proba instead of predict_log_proba)
+        probs = self.model.predict_proba(X_scaled)
 
         return regimes, probs
 
@@ -146,8 +145,7 @@ class HiddenMarkovModel:
         regime_name = self.regime_names.get(regime, f"unknown_{regime}")
 
         # Get probabilities for all regimes
-        log_probs = self.model.predict_log_proba(X_scaled)
-        probs = np.exp(log_probs)[0]
+        probs = self.model.predict_proba(X_scaled)[0]
 
         regime_probabilities = {
             self.regime_names.get(i, f"unknown_{i}"): float(p)
@@ -178,8 +176,7 @@ class HiddenMarkovModel:
         # Get current regime distribution
         X = self.prepare_features(df)
         X_scaled = self.scaler.transform(X)
-        log_probs = self.model.predict_log_proba(X_scaled)
-        current_probs = np.exp(log_probs)[0]
+        current_probs = self.model.predict_proba(X_scaled)[0]
 
         # Project forward using transition matrix
         future_probs = current_probs.copy()

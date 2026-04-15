@@ -68,6 +68,23 @@ services:
     profiles:
       - logging
 
+  # Web UI Service
+  webui:
+    build:
+      context: .
+      dockerfile: Dockerfile.webui
+    container_name: crypto-broker-webui
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./data:/app/data
+      - ./logs:/app/logs
+    restart: unless-stopped
+    networks:
+      - crypto-broker-network
+    depends_on:
+      - trading-bot
+
 networks:
   crypto-broker-network:
     driver: bridge

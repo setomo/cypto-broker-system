@@ -83,4 +83,4 @@ class BacktestResult(BaseModel):
     win_rate: float
     total_trades: int
     winning_trades: int
-    losing_trades
+    losing_trades: int

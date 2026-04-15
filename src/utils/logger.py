@@ -1,6 +1,7 @@
 """Logging configuration for the trading bot."""
 
 import sys
+from typing import Optional
 from loguru import logger
 from pathlib import Path
 import logging

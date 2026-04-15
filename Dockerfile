@@ -1,6 +1,6 @@
 # Multi-stage build for Crypto Broker System
 # Stage 1: Build stage
-FROM python:3.12-slim as builder
+FROM python:3.11-slim as builder
 
 WORKDIR /build
 
@@ -20,7 +20,7 @@ RUN pip install --no-cache-dir --upgrade pip && \
 
 
 # Stage 2: Runtime stage
-FROM python:3.12-slim as runtime
+FROM python:3.11-slim as runtime
 
 # Set environment variables
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -50,11 +50,14 @@ COPY src/ ./src/
 COPY main.py .
 
 # Create directories for data and logs
+# Note: data and logs directories may be mounted as volumes from host
+# so we create them with permissive permissions for volume mounts
 RUN mkdir -p /app/data /app/logs && \
-    chown -R botuser:botuser /app
+    chmod 777 /app/data /app/logs
 
-# Switch to non-root user
-USER botuser
+# Run as root to handle volume mount permissions
+# (Volume mounts from host inherit host permissions)
+# USER botuser
 
 # Default command
 CMD ["python", "main.py", "--mode", "trade", "--paper"]

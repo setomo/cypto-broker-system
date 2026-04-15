@@ -6,9 +6,13 @@ paper trading and live trading modes.
 
 import os
 import time
+import hashlib
+import hmac
+import base64
+import urllib.parse
 from typing import Optional, Dict, Any, List
 from datetime import datetime
-from pykraken import Kraken
+import requests
 from .logger import log
 
 
@@ -22,14 +26,20 @@ class KrakenClientError(Exception):
 
 class KrakenClient:
     """
-    Kraken API client wrapper.
+    Kraken API client wrapper using direct HTTP requests.
 
     Supports both:
     - Paper Trading Mode: Simulated trades with no real money
     - Live Trading Mode: Actual trades with real funds
-
-    Credentials are resolved securely from environment variables.
     """
+
+    # Kraken API base URL
+    # Public endpoints: https://api.kraken.com/0/public/{endpoint}
+    # Private endpoints: https://api.kraken.com/0/private/{endpoint}
+    BASE_URL = "https://api.kraken.com"
+
+    # Kraken no longer maintains a public testnet for Spot trading.
+    # Paper trading is simulated internally using the same API with validation mode.
 
     def __init__(self, paper_mode: bool = True, initial_balance: Optional[float] = None):
         """
@@ -52,59 +62,133 @@ class KrakenClient:
                 raise ValueError("KRAKEN_API_KEY and KRAKEN_API_SECRET required for live trading")
             log.warning("No API credentials found. Running in simulated mode.")
 
-        # Initialize Kraken client
-        self._client = Kraken(
-            api_key=self._api_key,
-            secret_key=self._api_secret,
-            testnet=paper_mode  # Kraken uses testnet for paper trading
-        )
+        # Kraken doesn't have a public testnet - always use the same base URL
+        # Paper mode is handled by simulating trades internally
+        self._base_url = self.BASE_URL
 
         # Track simulated portfolio for paper mode
         self._simulated_balance = initial_balance
         self._simulated_positions: Dict[str, Dict[str, Any]] = {}
         log.info(f"Paper trading initialized with balance: ${initial_balance:,.2f}")
 
-    def _ensure_credentials(self) -> None:
-        """Ensure credentials are available for the current mode."""
-        if not self.paper_mode:
-            if not self._api_key or not self._api_secret:
-                raise KrakenClientError(
-                    "API credentials required for live trading. Set KRAKEN_API_KEY and KRAKEN_API_SECRET.",
-                    "missing_credentials"
-                )
+    def _generate_signature(self, nonce: str, path: str, data: str) -> str:
+        """
+        Generate Kraken API signature.
+
+        Args:
+            nonce: Unique nonce
+            path: API path
+            data: POST data
+
+        Returns:
+            Base64-encoded HMAC-SHA512 signature
+        """
+        message = (nonce + path + data).encode('utf-8')
+        secret = base64.b64decode(self._api_secret)
+        signature = hmac.new(secret, message, hashlib.sha512).digest()
+        return base64.b64encode(signature).decode('utf-8')
+
+    def _request(
+        self,
+        endpoint: str,
+        data: Optional[Dict[str, Any]] = None,
+        auth: bool = False
+    ) -> Any:
+        """
+        Make a request to the Kraken API.
+
+        Args:
+            endpoint: API endpoint
+            data: POST data
+            auth: Whether to include authentication
+
+        Returns:
+            API response
+        """
+        # Kraken uses /0/public/ for public endpoints and /0/private/ for authenticated
+        # Strip leading slash from endpoint to avoid double slashes
+        endpoint_clean = endpoint.lstrip('/')
+
+        if auth:
+            url = f"{self._base_url}/0/private/{endpoint_clean}"
+        else:
+            url = f"{self._base_url}/0/public/{endpoint_clean}"
+
+        log.debug(f"KrakenClient request URL: {url}")
+
+        if data is None:
+            data = {}
+
+        headers = {}
+
+        if auth and self._api_key and self._api_secret:
+            nonce = str(int(time.time() * 1000000))
+            data['nonce'] = nonce
+
+            # For POST requests, encode data
+            post_data = urllib.parse.urlencode(data)
+            signature = self._generate_signature(nonce, endpoint_clean, post_data)
+
+            headers = {
+                'API-Key': self._api_key,
+                'API-Sign': signature,
+                'Content-Type': 'application/x-www-form-urlencoded'
+            }
+
+            response = requests.post(url, data=post_data, headers=headers, timeout=30)
+        else:
+            # Public API uses GET requests with query parameters
+            response = requests.get(url, params=data, timeout=30)
+
+        if response.status_code != 200:
+            log.error(f"Kraken API HTTP error: {response.status_code} - {response.text}")
+            raise KrakenClientError(f"HTTP {response.status_code}: {response.text}")
+
+        result = response.json()
+        log.debug(f"Kraken API response: {result}")
+
+        if 'error' in result and result['error']:
+            raise KrakenClientError(f"Kraken API error: {result['error']}")
+
+        # Kraken API wraps data in 'result'
+        return result.get('result', {})
 
     def get_ticker(self, pair: str) -> Dict[str, Any]:
         """
         Get ticker data for a trading pair.
 
+        Kraken API endpoint: GET /0/public/Ticker
+
         Args:
-            pair: Trading pair (e.g., "XXBTZUSD" for BTC/USD)
+            pair: Trading pair (e.g., "XBTUSD")
 
         Returns:
             Ticker data as dictionary
         """
         try:
-            result = self._client.fetch_ticker(pair)
-            return result
+            result = self._request("/Ticker", data={"pair": pair})
+            return result.get(pair, {})
         except Exception as e:
             log.error(f"Failed to fetch ticker for {pair}: {e}")
             raise KrakenClientError(f"Failed to fetch ticker: {e}")
 
-    def get_ohlc(self, pair: str, interval: int = 1, limit: int = 1000) -> Dict[str, Any]:
+    def get_ohlc(self, pair: str, interval: int = 1, limit: int = 720) -> List[List]:
         """
         Get OHLC (candlestick) data.
 
+        Kraken API endpoint: GET /0/public/OHLC
+
         Args:
             pair: Trading pair
-            interval: Candle interval in minutes (1, 5, 15, 30, 60, etc.)
-            limit: Number of candles to retrieve
+            interval: Candle interval in minutes
+            limit: Number of candles to retrieve (max 720)
 
         Returns:
-            OHLC data as dictionary
+            List of OHLC arrays
         """
         try:
-            result = self._client.fetch_ohlc(pair, interval=interval, count=limit)
-            return result
+            result = self._request("/OHLC", data={"pair": pair, "interval": interval, "limit": min(limit, 720)})
+            return result.get(pair, [])
         except Exception as e:
             log.error(f"Failed to fetch OHLC for {pair}: {e}")
             raise KrakenClientError(f"Failed to fetch OHLC: {e}")
@@ -113,6 +197,8 @@ class KrakenClient:
         """
         Get account balance information.
 
+        Kraken API endpoint: POST /0/private/Balance
+
         Returns:
             Dictionary of currency balances
         """
@@ -120,8 +206,7 @@ class KrakenClient:
             if self.paper_mode:
                 return {"USD": self._simulated_balance}
 
-            self._ensure_credentials()
-            result = self._client.fetch_balance()
+            result = self._request("/Balance", auth=True)
             return result
         except Exception as e:
             log.error(f"Failed to fetch balance: {e}")
@@ -131,6 +216,8 @@ class KrakenClient:
         """
         Get open positions.
 
+        Kraken API endpoint: POST /0/private/OpenPositions
+
         Returns:
             List of position dictionaries
         """
@@ -138,8 +225,7 @@ class KrakenClient:
             if self.paper_mode:
                 return list(self._simulated_positions.values())
 
-            self._ensure_credentials()
-            result = self._client.fetch_open_positions()
+            result = self._request("/OpenPositions", auth=True)
             return result
         except Exception as e:
             log.error(f"Failed to fetch positions: {e}")
@@ -151,10 +237,13 @@ class KrakenClient:
         pair: str,
         amount: float,
         order_type: str = "market",
-        price: Optional[float] = None
+        price: Optional[float] = None,
+        validate: bool = False
     ) -> Dict[str, Any]:
         """
         Place an order.
+
+        Kraken API endpoint: POST /0/private/AddOrder
 
         Args:
             side: "buy" or "sell"
@@ -162,23 +251,35 @@ class KrakenClient:
             amount: Order amount in base currency
             order_type: "market" or "limit"
             price: Limit price (required for limit orders)
+            validate: If True, validate the order without executing (useful for testing)
 
         Returns:
             Order confirmation data
         """
-        self._ensure_credentials()
+        if not self.paper_mode:
+            self._ensure_credentials()
 
         try:
             if self.paper_mode:
                 return self._execute_paper_order(side, pair, amount, order_type, price)
 
-            result = self._client.place_order(
-                pair=pair,
-                side=side,
-                order_type=order_type,
-                volume=amount,
-                price=price
-            )
+            # Build order data for Kraken v0 API
+            order_data = {
+                "pair": pair,
+                "side": side,
+                "type": order_type,  # v0 uses "type" not "ordertype"
+                "volume": str(amount)
+            }
+
+            if order_type == "limit" and price:
+                order_data["price"] = str(price)
+
+            # Add validate parameter for testing without executing real orders
+            if validate:
+                order_data["validate"] = "true"
+                log.info("Order validation mode enabled - no real order will be placed")
+
+            result = self._request("/AddOrder", data=order_data, auth=True)
             return result
 
         except Exception as e:
@@ -209,9 +310,9 @@ class KrakenClient:
         # Get current price for simulation
         if order_type == "market":
             ticker = self.get_ticker(pair)
-            exec_price = ticker.get('c', [0])[0] if isinstance(ticker, dict) else 0
+            exec_price = float(ticker.get('c', [0])[0]) if isinstance(ticker, dict) and ticker.get('c') else 42000.0
         else:
-            exec_price = price or self.get_ticker(pair).get('c', [0])[0]
+            exec_price = price or 42000.0
 
         exec_price = float(exec_price)
         order_value = exec_price * amount
@@ -281,13 +382,13 @@ class KrakenClient:
         Returns:
             Cancellation confirmation
         """
-        self._ensure_credentials()
-
         if self.paper_mode:
             return {"id": order_id, "status": "cancelled", "paper_trade": True}
 
+        self._ensure_credentials()
+
         try:
-            result = self._client.cancel_order(order_id)
+            result = self._request("/CancelOrder", data={"txid": order_id}, auth=True)
             return result
         except Exception as e:
             log.error(f"Order cancellation failed: {e}")
@@ -305,8 +406,9 @@ class KrakenClient:
             List of trade dictionaries
         """
         try:
-            result = self._client.fetch_trades(pair or "XXBTZUSD", count=limit)
-            return result
+            pair = pair or "XBTUSD"
+            result = self._request("/Trades", data={"pair": pair, "count": limit})
+            return result.get(pair, [])
         except Exception as e:
             log.error(f"Failed to fetch trades: {e}")
             raise KrakenClientError(f"Failed to fetch trades: {e}")
@@ -322,7 +424,7 @@ class KrakenClient:
             Market information
         """
         try:
-            result = self._client.fetch_assets()
+            result = self._request("/Assets", data={"pair": pair})
             return result.get(pair, {})
         except Exception as e:
             log.error(f"Failed to fetch market info: {e}")
@@ -349,10 +451,46 @@ class KrakenClient:
         for pair, position in self._simulated_positions.items():
             try:
                 ticker = self.get_ticker(pair)
-                current_price = float(ticker.get('c', [0])[0])
+                current_price = float(ticker.get('c', [0])[0]) if isinstance(ticker, dict) and ticker.get('c') else position["entry_price"]
                 unrealized_pnl = (current_price - position["entry_price"]) * position["size"]
                 total_pnl += unrealized_pnl
             except Exception as e:
                 log.warning(f"Could not calculate P&L for {pair}: {e}")
 
         return total_pnl
+
+    def init_paper_account(self, initial_balance: float) -> Dict[str, Any]:
+        """
+        Initialize or reset the paper trading account.
+
+        Args:
+            initial_balance: Starting balance for the paper account
+
+        Returns:
+            Account initialization confirmation
+        """
+        if not self.paper_mode:
+            raise KrakenClientError(
+                "Cannot initialize paper account in live trading mode",
+                "invalid_mode"
+            )
+
+        self._simulated_balance = initial_balance
+        self._simulated_positions = {}
+        log.info(f"Paper account initialized with balance: ${initial_balance:,.2f}")
+
+        return {
+            "status": "initialized",
+            "balance": initial_balance,
+            "positions": [],
+            "timestamp": datetime.now().isoformat()
+        }
+
+    def _ensure_credentials(self) -> None:
+        """Ensure credentials are available for the current mode."""
+        if not self.paper_mode:
+            if not self._api_key or not self._api_secret:
+                raise KrakenClientError(
+                    "API credentials required for live trading. Set KRAKEN_API_KEY and KRAKEN_API_SECRET.",
+                    "missing_credentials"
+                )

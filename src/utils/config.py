@@ -25,6 +25,11 @@ class TradingConfig(BaseModel):
     hmm_retrain_interval_hours: int = Field(default=24, description="HMM model retrain interval")
     paper_trading: bool = Field(default=True, description="Enable paper trading mode")
     paper_initial_balance: float = Field(default=10000.0, description="Initial balance for paper trading")
+    trading_enabled: bool = Field(default=True, description="Enable/disable trading")
+    mode: str = Field(default="paper", description="Trading mode: paper or live")
+
+    class Config:
+        extra = "ignore"
 
 
 class KrakenConfig(BaseModel):
@@ -56,6 +61,8 @@ class AppConfig(BaseModel):
                 hmm_retrain_interval_hours=int(os.getenv("HMM_RETRAIN_INTERVAL_HOURS", 24)),
                 paper_trading=os.getenv("KRAKEN_PAPER_ENABLED", "true").lower() == "true",
                 paper_initial_balance=float(os.getenv("PAPER_INITIAL_BALANCE", 10000.0)),
+                trading_enabled=os.getenv("TRADING_ENABLED", "true").lower() == "true",
+                mode=os.getenv("TRADING_MODE", "paper"),
             ),
             kraken=KrakenConfig(
                 api_key=os.getenv("KRAKEN_API_KEY"),
